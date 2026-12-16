@@ -12,7 +12,9 @@ public partial class MainWindow : Window
 {
     private Gpu[] devices = [];
     private Gpu? gpu;
-    private Entry? pending;
+    private List<ProcessRow> rows = [];
+    private Entry[]? pending;
+    private bool ending;
     private bool busy;
     private readonly Dictionary<string, ImageSource?> icons = new(StringComparer.OrdinalIgnoreCase);
 
@@ -28,6 +30,7 @@ public partial class MainWindow : Window
         previousWindow = GetForegroundWindow();
         SourceInitialized += (_, _) => Place();
         Loaded += OnLoaded;
+        Closing += (_, e) => { if (ending) e.Cancel = true; };
     }
 
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
@@ -47,6 +50,11 @@ public partial class MainWindow : Window
 
     private void OnDoubleClick(object sender, MouseButtonEventArgs e)
     {
+        if (e.OriginalSource is DependencyObject source)
+        {
+            for (var node = source; node is Visual && node != Rows; node = VisualTreeHelper.GetParent(node))
+                if (node is CheckBox) return;
+        }
         if (e.ChangedButton == MouseButton.Left &&
             ItemsControl.ContainerFromElement(Rows, e.OriginalSource as DependencyObject) is ListBoxItem)
             AskEnd(sender, e);
@@ -58,7 +66,8 @@ public partial class MainWindow : Window
     {
         if (busy) return;
         busy = true;
-        var selected = Rows.SelectedItem as Entry;
+        var selected = (Rows.SelectedItem as ProcessRow)?.Process;
+        var previousGpu = gpu?.Luid;
         MainPanel.IsEnabled = false;
         try
         {
@@ -78,11 +87,14 @@ public partial class MainWindow : Window
                     return row with { Icon = image };
                 }).ToList();
             });
+            if (gpu.Luid != previousGpu) ClearMarks();
             Present(entries, selected);
         }
         catch (Exception ex)
         {
+            rows = [];
             Rows.ItemsSource = null;
+            UpdateActions();
             Count.Text = "";
             Empty.Text = $"{ex.Message}\nF5 で再試行してください。";
             Empty.Visibility = Visibility.Visible;
@@ -98,16 +110,17 @@ public partial class MainWindow : Window
     internal void Present(List<Entry> entries, Entry? selected = null)
     {
         Height = 129 + 66 * Math.Clamp(entries.Count, 2, maxRows);
-        var rows = entries.Select(row => row with
+        var marked = MarkedEntries().Select(e => e.Identity).ToHashSet();
+        rows = entries.Select(row => new ProcessRow(row, entries[0].Bytes)
         {
-            BarWidth = Math.Max(2, 96d * row.Bytes / entries[0].Bytes)
+            Marked = marked.Contains(row.Identity)
         }).ToList();
         Rows.ItemsSource = rows;
         Count.Text = $"{rows.Count} 件";
         Empty.Text = "VRAM を使用しているプロセスは見つかりません。";
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Rows.SelectedItem = rows.Find(r => r.Pid == selected?.Pid && r.Created == selected.Created)
-                            ?? rows.FirstOrDefault();
+        Rows.SelectedItem = rows.Find(r => r.Process.Identity == selected?.Identity) ?? rows.FirstOrDefault();
+        UpdateActions();
     }
 
     internal void Move(int delta)
@@ -143,6 +156,8 @@ public partial class MainWindow : Window
             };
             item.Click += async (_, _) =>
             {
+                if (device == gpu) return;
+                ClearMarks();
                 gpu = device;
                 Rows.SelectedItem = null;
                 await LoadRows();
@@ -154,23 +169,73 @@ public partial class MainWindow : Window
         ((MenuItem)menu.Items[Array.IndexOf(devices, gpu)]).Focus();
     }
 
-    private void SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private Entry[] MarkedEntries() => rows.Where(r => r.Marked).Select(r => r.Process).ToArray();
+
+    private void SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateActions();
+
+    private void UpdateActions()
     {
-        var row = Rows.SelectedItem as Entry;
-        EndButton.IsEnabled = row?.CanEnd == true;
-        ActionLabel.Text = row?.CanEnd == false ? "保護中" : "終了";
+        var marked = MarkedEntries();
+        bool any = marked.Length > 0;
+        var focused = (Rows.SelectedItem as ProcessRow)?.Process;
+        Movement.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+        MarkSummary.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        MarkSummary.Text = any ? $"{marked.Length} 件選択中  ·  合計 {ProcessRow.Total(marked)}" : "";
+        EscapeLabel.Text = any ? "全解除" : "閉じる";
+        EndButton.IsEnabled = any || focused?.CanEnd == true;
+        ActionLabel.Text = marked.Length > 1 ? "まとめて終了" :
+            !any && focused?.CanEnd == false ? "保護中" : "終了";
     }
 
-    private void AskEnd(object sender, RoutedEventArgs e)
+    internal void ToggleAndAdvance()
     {
-        if (busy || Rows.SelectedItem is not Entry { CanEnd: true } row) return;
-        ShowConfirmation(row);
+        if (Rows.SelectedItem is not ProcessRow row) return;
+        row.Marked = !row.Marked;
+        UpdateActions();
+        Move(1);
     }
 
-    internal void ShowConfirmation(Entry row)
+    private void MarkClicked(object sender, RoutedEventArgs e)
     {
-        pending = row;
-        Target.Text = row.Summary;
+        Rows.SelectedItem = ((CheckBox)sender).DataContext;
+        UpdateActions();
+        FocusSelection();
+    }
+
+    private void ClearMarks()
+    {
+        foreach (var row in rows) row.Marked = false;
+        UpdateActions();
+    }
+
+    private void Escape(object sender, RoutedEventArgs e)
+    {
+        if (pending is not null) Dismiss(sender, e);
+        else if (rows.Any(row => row.Marked)) { ClearMarks(); FocusSelection(); }
+        else Close();
+    }
+
+    private void AskEnd(object sender, RoutedEventArgs e) => ShowConfirmation();
+
+    internal void ShowConfirmation()
+    {
+        if (busy || pending is not null) return;
+        var targets = MarkedEntries();
+        if (targets.Length == 0)
+        {
+            if (Rows.SelectedItem is not ProcessRow { Process.CanEnd: true } current) return;
+            targets = [current.Process];
+        }
+
+        // Freeze the exact list shown to the user. Never add the cursor row to a batch.
+        pending = targets;
+        bool multiple = targets.Length > 1;
+        Question.Text = multiple ? $"{targets.Length} 件のプロセスを強制終了しますか？" : "プロセスを強制終了しますか？";
+        Targets.ItemsSource = targets;
+        TargetScroll.ScrollToTop();
+        Total.Text = $"合計  {ProcessRow.Total(targets)}";
+        Total.Visibility = multiple ? Visibility.Visible : Visibility.Collapsed;
+        Confirm.Content = multiple ? "まとめて終了" : "強制終了";
         MainPanel.IsEnabled = false;
         Confirmation.Visibility = Visibility.Visible;
         Cancel.Focus();
@@ -179,6 +244,7 @@ public partial class MainWindow : Window
     private void Dismiss(object sender, RoutedEventArgs e)
     {
         pending = null;
+        Targets.ItemsSource = null;
         Confirmation.Visibility = Visibility.Collapsed;
         MainPanel.IsEnabled = true;
         FocusSelection();
@@ -186,19 +252,31 @@ public partial class MainWindow : Window
 
     private async void EndConfirmed(object sender, RoutedEventArgs e)
     {
-        if (busy || pending is not { } entry) return;
+        if (busy || pending is not { } targets) return;
         pending = null;
-        busy = true;
+        busy = ending = true;
+        Targets.ItemsSource = null;
         Confirmation.Visibility = Visibility.Collapsed;
-        Empty.Text = "終了中…";
+        Empty.Text = $"{targets.Length} 件のプロセスを終了中…";
+        rows = [];
         Rows.ItemsSource = null;
         Empty.Visibility = Visibility.Visible;
-        try { await Task.Run(() => Processes.End(entry)); }
+        try
+        {
+            var failures = await Task.Run(() => Processes.EndBatch(targets));
+            if (failures.Count > 0 && IsVisible)
+            {
+                var message = string.Join("\n", failures.Take(6));
+                if (failures.Count > 6) message += $"\nほか {failures.Count - 6} 件";
+                MessageBox.Show(this, message, $"{targets.Length} 件中 {failures.Count} 件の終了を確認できませんでした",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
         catch (Exception ex)
         {
             if (IsVisible) MessageBox.Show(this, ex.Message, "終了できませんでした", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-        busy = false;
+        finally { busy = ending = false; }
         if (IsVisible) await LoadRows();
     }
 
@@ -207,9 +285,7 @@ public partial class MainWindow : Window
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
-            if (e.IsRepeat) return;
-            if (pending is not null) Dismiss(sender, e);
-            else Close();
+            if (!e.IsRepeat && !busy) Escape(sender, e);
             return;
         }
         if (busy || e.IsRepeat && e.Key is Key.Enter or Key.Delete or Key.Space or Key.F5)
@@ -221,10 +297,13 @@ public partial class MainWindow : Window
         {
             if (e.Key == Key.Right) { Confirm.Focus(); e.Handled = true; }
             if (e.Key == Key.Left) { Cancel.Focus(); e.Handled = true; }
+            if (e.Key is Key.Down or Key.PageDown) { TargetScroll.PageDown(); e.Handled = true; }
+            if (e.Key is Key.Up or Key.PageUp) { TargetScroll.PageUp(); e.Handled = true; }
             return;
         }
         if (Keyboard.Modifiers == ModifierKeys.None && e.Key is Key.Up or Key.W) Move(-1);
         else if (Keyboard.Modifiers == ModifierKeys.None && e.Key is Key.Down or Key.S) Move(1);
+        else if (e.Key == Key.Space && Rows.IsKeyboardFocusWithin) ToggleAndAdvance();
         else if (e.Key == Key.F5) Reload(sender, e);
         else if (e.Key == Key.G && Keyboard.Modifiers == ModifierKeys.Control) ChooseGpu(sender, e);
         else if (Rows.IsKeyboardFocusWithin && e.Key is Key.Enter or Key.Delete) AskEnd(sender, e);

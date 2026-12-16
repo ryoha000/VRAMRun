@@ -41,8 +41,13 @@ foreach (var invalid in new[] { entry with { Created = 0 }, entry with { CanEnd 
 }
 if (child.SessionId > 0)
 {
-    Processes.End(entry);
-    Check(child.HasExited, "terminated only the test child");
+    using var second = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--child") { UseShellExecute = false })!;
+    using var secondHandle = Processes.OpenProcess(Processes.Query, false, second.Id);
+    var other = Processes.Describe(secondHandle, second.Id, 1, second.SessionId)!;
+    var failures = Processes.EndBatch([entry, other with { Created = 0 }, other]);
+    Check(failures.Count == 1 && failures[0].Contains($"PID {second.Id}"),
+        "report the stale target without interrupting the batch");
+    Check(child.HasExited && second.HasExited, "terminated both test children");
 }
 else
 {

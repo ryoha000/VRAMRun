@@ -29,21 +29,77 @@ internal static class Screenshots
         window.Present(rows, rows[1]);
         if (window.Rows.SelectedIndex != 1 || window.Height != 525 || !window.EndButton.IsEnabled)
             throw new InvalidOperationException("Unexpected picker state");
+        void Check(bool condition, string scenario)
+        {
+            if (!condition) throw new InvalidOperationException(scenario);
+            Console.WriteLine($"OK  {scenario}");
+        }
+        void Click(System.Windows.Controls.Button button) =>
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+
+        window.ToggleAndAdvance();
+        window.ToggleAndAdvance();
+        window.ToggleAndAdvance();
+        Check(window.Rows.SelectedIndex == 4 && window.MarkSummary.Text == "3 件選択中  ·  合計 7.0 GiB",
+            "Space advances independently of the checked rows");
         Save("preview.png");
-        window.ShowConfirmation(rows[1]);
+        window.ShowConfirmation();
+        Check(window.Targets.Items.Cast<Entry>().Select(e => e.Pid).SequenceEqual([16376, 5108, 2920]),
+            "only checked processes are included in confirmation");
         Save("confirm.png");
         if (window.Confirmation.Visibility != Visibility.Visible || window.MainPanel.IsEnabled)
             throw new InvalidOperationException("The confirmation must block the list");
+        Click(window.Cancel);
+        Check(window.MarkSummary.Visibility == Visibility.Visible && window.Rows.SelectedIndex == 4,
+            "cancel retains the marks and cursor");
+        window.Move(-1);
+        window.ToggleAndAdvance();
+        Check(window.MarkSummary.Text.StartsWith("2 件") && window.Rows.SelectedIndex == 4, "unmark and advance");
+        window.Present([rows[1] with { Created = 1 }, rows[2] with { Bytes = 512UL * 1048576 }, rows[3]]);
+        Check(window.MarkSummary.Text == "1 件選択中  ·  合計 512 MiB", "refresh updates totals and drops reused PIDs");
+        Click(window.EscapeButton);
+        Check(window.MarkSummary.Visibility == Visibility.Collapsed, "clear marks");
+        window.ShowConfirmation();
+        Check(window.Targets.Items.Count == 1 && ((Entry)window.Targets.Items[0]).Pid == rows[1].Pid,
+            "no marks targets the cursor only");
+        Click(window.Cancel);
+        window.Present([rows[0] with { CanEnd = false }, rows[1]]);
+        window.ToggleAndAdvance();
+        Check(window.Rows.SelectedIndex == 1 && window.MarkSummary.Visibility == Visibility.Collapsed,
+            "protected process is skipped");
+        window.ToggleAndAdvance();
+        Check(window.Rows.SelectedIndex == 1 && window.MarkSummary.Visibility == Visibility.Visible, "clamp at last row");
+        window.Present([]);
+        Check(!window.EndButton.IsEnabled && window.MarkSummary.Visibility == Visibility.Collapsed, "empty list");
+        foreach (int count in new[] { 2, 30 })
+        {
+            window.Present(Enumerable.Range(1, count).Select(i => rows[0] with { Pid = i }).ToList());
+            for (int i = 0; i < count; i++) window.ToggleAndAdvance();
+            window.ShowConfirmation();
+            Arrange();
+            double height = window.TargetScroll.ActualHeight;
+            Check(window.Targets.Items.Count == count && height > 0 &&
+                (window.Targets.ActualHeight > height) == (count > 2), $"confirmation layout for {count} entries");
+            Click(window.Cancel);
+            Click(window.EscapeButton);
+        }
 
-        void Save(string name)
+        void Arrange()
         {
             var size = new Size(window.Width, window.Height);
             var root = window.PanelRoot;
+            // Flush pending WPF binding/layout work between simulated actions.
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             root.Measure(size);
             root.Arrange(new Rect(size));
             root.UpdateLayout();
-            var bitmap = new RenderTargetBitmap((int)size.Width * 2, (int)size.Height * 2, 192, 192, PixelFormats.Pbgra32);
-            bitmap.Render(root);
+        }
+
+        void Save(string name)
+        {
+            Arrange();
+            var bitmap = new RenderTargetBitmap((int)window.Width * 2, (int)window.Height * 2, 192, 192, PixelFormats.Pbgra32);
+            bitmap.Render(window.PanelRoot);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var stream = File.Create(Path.Combine(output, name));

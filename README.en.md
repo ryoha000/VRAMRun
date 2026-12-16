@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>Find the process using your VRAM. End it from the keyboard.</strong><br>
+  <strong>Find VRAM-heavy processes and close them with one confirmation.</strong><br>
   A Windows process picker that runs only when you open it. The interface is in Japanese.
 </p>
 
@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/preview.png" width="690" alt="Six processes ranked by VRAM usage, with python.exe selected">
+  <img src="docs/preview.png" width="690" alt="Six processes ranked by VRAM usage, with three checked for a combined 7.0 GiB">
   <br><sub>Actual app UI with sample data.</sub>
 </p>
 
@@ -30,19 +30,24 @@
 2. Save [VRAMRun.exe](https://github.com/ryoha000/VRAMRun/releases/latest/download/VRAMRun.exe) and run it directly. The [release notes](https://github.com/ryoha000/VRAMRun/releases/latest) include a SHA-256 checksum.
 3. For PowerToys Run, put a shortcut named `VRAMRun` in `%APPDATA%\Microsoft\Windows\Start Menu\Programs`. Search for `VRAMRun` and press Enter.
 
+## End multiple processes
+
+Press <kbd>Space</kbd> to check a row and advance. The footer shows the count and combined usage. Press <kbd>Enter</kbd> to review all checked processes in one dialog. With no checks, only the current row is targeted. Use <kbd>↑</kbd> or <kbd>↓</kbd> to scroll through long lists. If a process cannot be terminated, VRAMRun continues with the others and reports errors at the end.
+
 ## Shortcuts
 
 | Key | Action |
 | --- | --- |
-| <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd> | Select a process |
+| <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd> | Move the cursor |
+| <kbd>Space</kbd> | Toggle the check and advance. You can also click a checkbox |
 | <kbd>Enter</kbd> or <kbd>Delete</kbd> | Open the confirmation dialog. Double-clicking a row also works |
 | <kbd>←</kbd> <kbd>→</kbd> | Select Cancel (キャンセル) or Force quit (強制終了) |
-| <kbd>Esc</kbd> | Cancel or close the picker |
-| <kbd>F5</kbd> | Refresh and keep the selection if the process is still running |
-| <kbd>Ctrl</kbd> + <kbd>G</kbd> | Switch GPUs when multiple adapters are available |
+| <kbd>Esc</kbd> | Cancel the dialog, clear all checks, or close the picker when nothing is checked |
+| <kbd>F5</kbd> | Refresh while keeping checks on the same running processes |
+| <kbd>Ctrl</kbd> + <kbd>G</kbd> | Switch GPUs and clear checks when multiple adapters are available |
 
 > [!WARNING]
-> Force quitting discards unsaved work. Cancel is selected by default. Verify the process name and PID before pressing <kbd>→</kbd> and then <kbd>Enter</kbd>. Only the selected process is targeted.
+> Force quitting discards unsaved work. Cancel is selected by default. Verify every process name and PID before pressing <kbd>→</kbd> and then <kbd>Enter</kbd>. Only the processes shown in the confirmation are targeted.
 
 <p align="center">
   <img src="docs/confirm.png" width="552" alt="Force quit confirmation showing name, PID and memory usage">
@@ -67,6 +72,6 @@ dotnet run --project tests -- --gpu
 dotnet run --project tests -- --screenshots docs
 ```
 
-The termination test starts its own disposable child process. The optional GPU test prints the top consumers on your system. Screenshots use fixed sample data.
+The termination test starts two disposable child processes. The optional GPU test prints the top consumers on your system. Screenshots use fixed sample data.
 
 Run `.\install.ps1` to build and install for the current user. To uninstall, close the app and remove `%LOCALAPPDATA%\Programs\VRAMRun\VRAMRun.exe` and `%APPDATA%\Microsoft\Windows\Start Menu\Programs\VRAMRun.lnk`.

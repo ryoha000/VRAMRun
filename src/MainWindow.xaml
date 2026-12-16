@@ -51,10 +51,10 @@
             <Setter Property="TextElement.Foreground" Value="#ECECEF"/>
         </Style>
         <Style TargetType="ListBoxItem">
-            <Setter Property="AutomationProperties.Name" Value="{Binding Summary}"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding Process.Summary}"/>
             <Setter Property="Foreground" Value="#F5F4F6"/>
             <Setter Property="Height" Value="66"/>
-            <Setter Property="ToolTip" Value="{Binding Path}"/>
+            <Setter Property="ToolTip" Value="{Binding Process.Path}"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -189,31 +189,61 @@
                     <DataTemplate>
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="44"/>
+                                <ColumnDefinition Width="74"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Border CornerRadius="6" Background="#403F45" Height="42" Width="42">
+                            <CheckBox Focusable="False" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                      IsChecked="{Binding Marked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEnabled="{Binding Process.CanEnd}" Click="MarkClicked" Cursor="Hand"
+                                      AutomationProperties.Name="{Binding Process.Summary}" ToolTip="終了対象を選択 / 解除">
+                                <CheckBox.Template>
+                                    <ControlTemplate TargetType="CheckBox">
+                                        <Border Background="Transparent" Padding="3,10,10,10">
+                                            <Border Name="Box" Height="16" Width="16" CornerRadius="4" BorderThickness="1"
+                                                    BorderBrush="#75747C" Background="#2B2A2E">
+                                                <Path Name="Tick" Stroke="#163B33" StrokeThickness="2" StrokeLineJoin="Round"
+                                                      Data="M0,4 L3,7 10,0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Visibility="Hidden"/>
+                                            </Border>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Box" Property="BorderBrush" Value="#89EED2"/>
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Box" Property="Background" Value="#89EED2"/>
+                                                <Setter TargetName="Box" Property="BorderBrush" Value="#89EED2"/>
+                                                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter TargetName="Box" Property="Opacity" Value="0.28"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </CheckBox.Template>
+                            </CheckBox>
+                            <Border CornerRadius="6" Background="#403F45" Height="42" Width="42" HorizontalAlignment="Right">
                                 <Grid>
                                     <TextBlock Text="&#xECAA;" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="#E2E2EA"
                                         HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="TextIcon" Visibility="Collapsed"/>
-                                    <Image Source="{Binding Icon}" Stretch="Uniform" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    <Image Source="{Binding Process.Icon}" Stretch="Uniform" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"/>
                                 </Grid>
                             </Border>
                             <StackPanel Grid.Column="1" Margin="14,0,18,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Name}" FontSize="16" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{Binding Detail}" Foreground="#B6B5BF" FontSize="12" Margin="0,3,0,0"/>
+                                <TextBlock Text="{Binding Process.Name}" FontSize="16" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Process.Detail}" Foreground="#B6B5BF" FontSize="12" Margin="0,3,0,0"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Border Width="96" Height="5" CornerRadius="3" Background="#504F55" Margin="0,0,15,0">
                                     <Border Background="#89EED2" Width="{Binding BarWidth}" HorizontalAlignment="Left" CornerRadius="3"/>
                                 </Border>
-                                <TextBlock Text="{Binding Usage}" Width="92" TextAlignment="Right"
+                                <TextBlock Text="{Binding Process.Usage}" Width="92" TextAlignment="Right"
                                            Foreground="#ECECEF" FontFamily="Consolas" FontSize="14"/>
                             </StackPanel>
                         </Grid>
                         <DataTemplate.Triggers>
-                            <DataTrigger Binding="{Binding Icon}" Value="{x:Null}">
+                            <DataTrigger Binding="{Binding Process.Icon}" Value="{x:Null}">
                                 <Setter TargetName="TextIcon" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
                         </DataTemplate.Triggers>
@@ -229,7 +259,9 @@
                             <Setter Property="VerticalAlignment" Value="Center"/>
                         </Style>
                     </Grid.Resources>
-                    <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="MarkSummary" Foreground="#89EED2" FontSize="13" FontWeight="SemiBold"
+                               HorizontalAlignment="Left" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                    <StackPanel x:Name="Movement" Orientation="Horizontal">
                         <Border Style="{StaticResource KeyCap}"><TextBlock Text="↑"/></Border>
                         <Border Style="{StaticResource KeyCap}"><TextBlock Text="↓"/></Border>
                         <TextBlock Text="/" Margin="4,0,7,0"/>
@@ -238,10 +270,15 @@
                         <TextBlock Text="移動" Margin="5,0,0,0"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Click="CloseWindow" Padding="3,4" Focusable="False" AutomationProperties.Name="閉じる">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <Border Style="{StaticResource KeyCap}"><TextBlock Text="Space"/></Border>
+                            <TextBlock Text="選択" Margin="5,0,0,0"/>
+                        </StackPanel>
+                        <Button x:Name="EscapeButton" Click="Escape" Padding="3,4" Focusable="False"
+                                AutomationProperties.Name="{Binding Text, ElementName=EscapeLabel}">
                             <StackPanel Orientation="Horizontal">
                                 <Border Style="{StaticResource KeyCap}"><TextBlock Text="Esc"/></Border>
-                                <TextBlock Text="閉じる" Margin="5,0,0,0"/>
+                                <TextBlock x:Name="EscapeLabel" Text="閉じる" Margin="5,0,0,0"/>
                             </StackPanel>
                         </Button>
                         <Button x:Name="SwitchGpu" Click="ChooseGpu" Padding="3,4" Margin="10,0,0,0" Focusable="False"
@@ -272,18 +309,48 @@
           </Grid>
           <Border x:Name="Confirmation" CornerRadius="8" Visibility="Collapsed" Background="#B0100F12"
                   KeyboardNavigation.TabNavigation="Cycle">
-            <Border Width="422" VerticalAlignment="Center" CornerRadius="8" BorderThickness="1"
-                    BorderBrush="#514F56" Background="#252428" Padding="23,19,23,20">
-                <StackPanel>
-                    <TextBlock Text="プロセスを強制終了しますか？" FontWeight="SemiBold" FontSize="19"/>
-                    <TextBlock x:Name="Target" TextWrapping="Wrap" Margin="0,15,0,5" Foreground="#89EED2" FontSize="15"/>
-                    <TextBlock Text="保存していない作業内容は失われます。" Foreground="#D0CFD5"/>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,21,0,0">
-                        <Button Name="Cancel" Background="#353438" Content="キャンセル" Click="Dismiss" Padding="16,7" Margin="0,0,10,0"/>
-                        <Button Name="Confirm" Background="#FFB3B7" Foreground="#421C22" Content="強制終了" Click="EndConfirmed"
-                                FontWeight="SemiBold" Padding="16,7"/>
+            <Border Width="474" VerticalAlignment="Center" CornerRadius="8" BorderThickness="1" Margin="0,4"
+                    BorderBrush="#514F56" Background="#252428" Padding="22,13">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="Question" FontWeight="SemiBold" FontSize="18"/>
+                    <ScrollViewer Grid.Row="1" x:Name="TargetScroll" MaxHeight="246" Focusable="False"
+                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,9,0,6">
+                        <ItemsControl x:Name="Targets">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,5,6,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition/>
+                                            <ColumnDefinition Width="100"/>
+                                            <ColumnDefinition Width="100"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/>
+                                        <TextBlock Grid.Column="1" Foreground="#BFBEC8" VerticalAlignment="Center" FontSize="13"
+                                                   Text="{Binding Pid, StringFormat='PID  {0}'}"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Usage}" TextAlignment="Right" VerticalAlignment="Center"
+                                                   Foreground="#89EED2" FontFamily="Consolas"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="2">
+                        <TextBlock x:Name="Total" TextAlignment="Right" FontWeight="SemiBold" Margin="0,0,6,8" Foreground="#89EED2"/>
+                        <Border BorderBrush="#454449" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                            <TextBlock Text="保存していない作業内容は失われます。" Foreground="#D0CFD5"/>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                            <Button Name="Cancel" Background="#353438" Content="キャンセル" Click="Dismiss" Padding="16,7" Margin="0,0,10,0"/>
+                            <Button Name="Confirm" Background="#FFB3B7" Foreground="#421C22" Content="強制終了" Click="EndConfirmed"
+                                    FontWeight="SemiBold" Padding="16,7"/>
+                        </StackPanel>
                     </StackPanel>
-                </StackPanel>
+                </Grid>
             </Border>
           </Border>
         </Grid>

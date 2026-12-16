@@ -18,7 +18,7 @@ internal record Entry(int Pid, long Created, string Path, ulong Bytes, bool CanE
     public string Usage => $"{Amount} MiB";
     public string Detail => CanEnd ? $"PID  {Pid}" : $"PID  {Pid}  ·  保護されたプロセス";
     public ImageSource? Icon { get; init; }
-    public double BarWidth { get; init; }
+    public (int Pid, long Created, string Path) Identity => (Pid, Created, Path);
     public string Summary => $"{Name}   PID {Pid}   {Usage}";
 }
 
@@ -45,6 +45,20 @@ internal static class Processes
         return new(pid, created, file, bytes, canEnd);
     }
 
+    public static List<string> EndBatch(IEnumerable<Entry> targets)
+    {
+        List<string> failures = [];
+        foreach (var entry in targets)
+        {
+            try { End(entry); }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+            {
+                failures.Add($"{entry.Name} (PID {entry.Pid})  {ex.Message}");
+            }
+        }
+        return failures;
+    }
+
     public static void End(Entry selected)
     {
         if (!selected.CanEnd) throw new InvalidOperationException("保護されたプロセスです。");
@@ -54,7 +68,7 @@ internal static class Processes
         // Check and terminate through the same handle, even if the PID is reused.
         using var self = Process.GetCurrentProcess();
         var current = Describe(handle, selected.Pid, 0, self.SessionId);
-        if (current is null || current.Created != selected.Created || current.Path != selected.Path)
+        if (current is null || current.Identity != selected.Identity)
             throw new InvalidOperationException("対象のプロセスはすでに終了したか、変更されています。");
         if (!current.CanEnd) throw new InvalidOperationException("保護されたプロセスです。");
         if (!TerminateProcess(handle, 1)) throw new Win32Exception();
