@@ -1,0 +1,24 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and test
+        run: dotnet run --project tests -c Release
+      - name: Render picker and confirmation with sample data
+        run: dotnet run --project tests -c Release --no-build -- --screenshots rendered
+      - name: Publish single executable
+        run: dotnet publish src -c Release -r win-x64 -p:SelfContained=false -p:PublishSingleFile=true -o dist

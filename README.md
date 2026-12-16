@@ -1,31 +1,67 @@
-# VRAMRun
+<p align="center">
+  <img src="docs/banner.svg" alt="VRAMRun" width="100%">
+</p>
 
-GPU のメモリを空けたいときに、使用量の多いプロセスを探して終了できる Windows 用アプリです。PowerToys Run から呼び出し、キーボードだけで操作できます。ウィンドウを閉じるとアプリも終了します。
+<p align="center">
+  <a href="https://github.com/ryoha000/VRAMRun/releases/latest"><img src="https://img.shields.io/github/v/release/ryoha000/VRAMRun?style=flat-square&amp;color=89eed2&amp;labelColor=353438" alt="Latest release"></a>
+  <a href="https://github.com/ryoha000/VRAMRun/actions/workflows/windows.yml"><img src="https://github.com/ryoha000/VRAMRun/actions/workflows/windows.yml/badge.svg?branch=main" alt="Windows build and tests"></a>
+  <img src="https://img.shields.io/badge/Windows_11-x64-89eed2?style=flat-square&amp;labelColor=353438" alt="Windows 11 x64">
+  <img src="https://img.shields.io/badge/.NET-10-89eed2?style=flat-square&amp;labelColor=353438" alt=".NET 10">
+</p>
 
-## インストール
+<p align="center">
+  <strong>VRAM を使っているプロセスを、キーボードで選んで終了。</strong><br>
+  PowerToys Run から呼び出せる、常駐不要の Windows アプリです。
+</p>
 
-Windows 11 x64 と [.NET 10 Desktop Runtime（x64）](https://dotnet.microsoft.com/ja-jp/download/dotnet/10.0) を使用します。
+<p align="center">
+  <a href="https://github.com/ryoha000/VRAMRun/releases/latest/download/VRAMRun.exe"><strong>VRAMRun.exe をダウンロード</strong></a>　·　
+  <a href="#セットアップ">セットアップ</a>　·　
+  <a href="#キー操作">キー操作</a>　·　
+  <a href="README.en.md">English</a>
+</p>
 
-1. [最新版の VRAMRun.exe](https://github.com/ryoha000/VRAMRun/releases/latest/download/VRAMRun.exe) をダウンロードして、使いたい場所に保存します。
-2. エクスプローラーで `%APPDATA%\Microsoft\Windows\Start Menu\Programs` を開き、保存した exe へのショートカットを `VRAMRun` という名前で作成します。
-3. PowerToys Run で `VRAMRun` と入力して Enter を押します。候補に出ないときは、PowerToys Run の「プログラム」でスタートメニューの検索が有効か確認してください。exe を直接起動することもできます。
+<p align="center">
+  <img src="docs/preview.png" width="690" alt="VRAM 使用量の多い順に並んだ6件のプロセス。python.exe の 3,584 MiB を選択中">
+  <br><sub>サンプルデータを使った実際のアプリ画面です。</sub>
+</p>
 
-## 操作
+## 使い方
 
-起動すると専用ビデオメモリの容量が最も大きい GPU を選び、使用量の多い順にプロセス名、PID、使用量を表示します。最初の行が選択された状態で開きます。
+1. PowerToys Run に `VRAMRun` と入力し、<kbd>Enter</kbd> で起動します。
+2. VRAM 使用量の多い順に並んだ一覧から、<kbd>↑</kbd> <kbd>↓</kbd> または <kbd>W</kbd> <kbd>S</kbd> で対象を選びます。
+3. <kbd>Enter</kbd> でプロセス名と PID を確認します。終了する場合は <kbd>→</kbd> で「強制終了」を選び、もう一度 <kbd>Enter</kbd> を押します。
+
+> [!WARNING]
+> 強制終了すると未保存の作業は失われます。確認画面では「キャンセル」が最初に選ばれます。同名のプロセスが複数あっても、終了するのは選んだ PID だけです。
+
+<p align="center">
+  <img src="docs/confirm.png" width="552" alt="プロセス名、PID、VRAM 使用量を表示する強制終了の確認画面">
+</p>
+
+## セットアップ
+
+Windows 11 x64 と [.NET 10 Desktop Runtime（x64）](https://dotnet.microsoft.com/ja-jp/download/dotnet/10.0) が必要です。
+
+1. [最新版の VRAMRun.exe](https://github.com/ryoha000/VRAMRun/releases/latest/download/VRAMRun.exe) を保存します。ダブルクリックで直接起動できます。
+2. PowerToys Run から使う場合は、エクスプローラーで `%APPDATA%\Microsoft\Windows\Start Menu\Programs` を開き、保存した exe へのショートカットを `VRAMRun` という名前で作成します。
+
+候補に出ない場合は、PowerToys Run の「プログラム」でスタートメニューの検索が有効か確認してください。配布ファイルの SHA-256 は[リリースノート](https://github.com/ryoha000/VRAMRun/releases/latest)にあります。
+
+## キー操作
 
 | キー | 動作 |
 | --- | --- |
-| ↑ / ↓ | プロセスの選択 |
-| Enter / Delete | 選択したプロセスの終了確認を開く |
-| →、続けて Enter | 確認画面で「強制終了」を選び、実行 |
-| Esc | 確認をキャンセル。一覧ではアプリを閉じる |
-| F5 | 一覧を更新。同じプロセスが残っていれば選択を維持 |
-| Ctrl + G | GPU の選択メニューを開く。複数の GPU がある場合のみ |
-
-**強制終了すると未保存の作業は失われます。** 確認画面では「キャンセル」が初期選択です。対象は選んだ PID のみです。同じ名前のプロセスや子プロセスをまとめて終了する機能はありません。アプリによってはプロセスが自動で再起動します。
+| <kbd>↑</kbd> <kbd>↓</kbd> または <kbd>W</kbd> <kbd>S</kbd> | 選択を上下に移動 |
+| <kbd>Enter</kbd> または <kbd>Delete</kbd> | 終了の確認を開く。行のダブルクリックでも開けます |
+| <kbd>←</kbd> <kbd>→</kbd> | 確認画面でキャンセルと強制終了を切り替える |
+| <kbd>Esc</kbd> | 確認をキャンセル。一覧ではアプリを閉じる |
+| <kbd>F5</kbd> | 使用量を更新。選択中のプロセスが残っていれば選択を維持 |
+| <kbd>Ctrl</kbd> + <kbd>G</kbd> | GPU を切り替える。複数の GPU がある場合のみ |
 
 ## 表示の読み方
+
+専用ビデオメモリの容量が最大の GPU が最初に選ばれます。ヘッダーの GPU 名をクリックすると切り替えられます。
 
 - 使用量は [D3DKMTQueryVideoMemoryInfo](https://learn.microsoft.com/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-_d3dkmt_queryvideomemoryinfo) が返す、選択した GPU のローカルメモリの `CurrentUsage` です。単位は MiB（1,048,576 バイト）で、バーは一覧の最大値を基準にしています。
 - 一覧は起動時、F5、GPU 切り替え時、終了処理後に更新されます。選択中の行が自動で移動することはありません。
@@ -56,3 +92,13 @@ dotnet run --project tests -- --gpu
 ```
 
 通常のテストは並び順と終了時の照合を検証します。終了対象にはテストが起動した専用の子プロセスを使用します。`--gpu` を付けると実機の GPU を列挙し、上位のプロセス名、PID、使用量をコンソールに表示します。
+
+README の画像を再作成するには、リポジトリのルートで以下を実行します。実行中のプロセス情報は使いません。
+
+```powershell
+dotnet run --project tests -- --screenshots docs
+```
+
+## フィードバック
+
+[Issue を作成](https://github.com/ryoha000/VRAMRun/issues/new)するときは、Windows のバージョン、GPU 名、再現手順を添えてください。画面を共有する場合は、プロセス名やファイルパスに個人情報が含まれていないか確認してください。

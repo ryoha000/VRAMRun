@@ -1,6 +1,15 @@
 using VRAMRun;
 using System.Diagnostics;
 
+if (args is ["--screenshots", var output])
+{
+    var preview = new Thread(() => Screenshots.Render(output));
+    preview.SetApartmentState(ApartmentState.STA);
+    preview.Start();
+    preview.Join();
+    return;
+}
+
 if (args is ["--child"])
 {
     Thread.Sleep(15000);
@@ -24,14 +33,23 @@ Check(samples[0].Amount == "< 1", "small allocations");
 using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--child") { UseShellExecute = false })!;
 using var handle = Processes.OpenProcess(Processes.Query, false, child.Id);
 var entry = Processes.Describe(handle, child.Id, 1, child.SessionId)!;
-Check(entry.CanEnd, "noncritical test child");
+Check(entry.CanEnd == (child.SessionId > 0), "only interactive sessions allow termination");
 foreach (var invalid in new[] { entry with { Created = 0 }, entry with { CanEnd = false }, entry with { Path = "wrong" } })
 {
     try { Processes.End(invalid); throw new Exception("invalid termination accepted"); }
     catch (InvalidOperationException) { Check(!child.HasExited, "refused stale or protected entry"); }
 }
-Processes.End(entry);
-Check(child.HasExited, "terminated only the test child");
+if (child.SessionId > 0)
+{
+    Processes.End(entry);
+    Check(child.HasExited, "terminated only the test child");
+}
+else
+{
+    // A service-hosted runner cannot exercise interactive termination.
+    Check(!entry.CanEnd, "session zero is protected");
+    if (!child.HasExited) child.Kill();
+}
 
 if (args is ["--gpu"])
 {

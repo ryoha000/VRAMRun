@@ -15,9 +15,11 @@ internal record Entry(int Pid, long Created, string Path, ulong Bytes, bool CanE
 {
     public string Name => System.IO.Path.GetFileName(Path);
     public string Amount => Bytes < 1048576 ? "< 1" : $"{Bytes / 1048576d:N0}";
+    public string Usage => $"{Amount} MiB";
+    public string Detail => CanEnd ? $"PID  {Pid}" : $"PID  {Pid}  ·  保護されたプロセス";
     public ImageSource? Icon { get; init; }
     public double BarWidth { get; init; }
-    public string Summary => $"{Name}   PID {Pid}   {Amount} MiB";
+    public string Summary => $"{Name}   PID {Pid}   {Usage}";
 }
 
 internal static class Processes
